@@ -1,0 +1,45 @@
+string UpdateRelatedTicket(string estimate_id, string ticket_number)
+{
+info "Estimate ID: " + estimate_id;
+info "Ticket Number: " + ticket_number;
+ticket_id = "";
+if(ticket_number != null && ticket_number != "")
+{
+	// Step 1: Search for the ticket in Zoho Desk using ticket number
+	searchResp = zoho.desk.searchRecords("tickets","ticketNumber:'" + ticket_number + "'","zoho_desk_conn");
+	if(searchResp.containsKey("data") && searchResp.get("data").size() > 0)
+	{
+		ticket_id = searchResp.get("data").get(0).get("id");
+		info "Found Ticket ID in Zoho Desk: " + ticket_id;
+	}
+	else
+	{
+		info "Ticket not found in Zoho Desk.";
+		return "";
+	}
+	if(estimate_id.isNumber())
+	{
+		customFieldEntry = Map();
+		customFieldEntry.put("api_name","cf_related_ticket_number");
+		customFieldEntry.put("value",ticket_id);
+		customFieldsList = list();
+		customFieldsList.add(customFieldEntry);
+		updateData = Map();
+		updateData.put("custom_fields",customFieldsList);
+		organizationId = "yourorg_id";
+		estimateIdLong = estimate_id.toLong();
+		updateResp = zoho.books.updateRecord("Estimates",organizationId.toLong(),estimateIdLong,updateData,"zoho_b_p");
+		info "Update response: " + updateResp.toString();
+		return ticket_id;
+	}
+	else
+	{
+		info "Invalid estimate ID.";
+	}
+}
+else
+{
+	info "Ticket number is empty or null.";
+}
+return "";
+}

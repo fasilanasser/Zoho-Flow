@@ -1,0 +1,31 @@
+map ParseGoogleLeadData(list user_column_data)
+{
+full_name = "";
+phone = "";
+email = "";
+description = "";
+// this will hold the "requirements" field
+for each  item in user_column_data
+{
+	if(item.get("column_id") == "FULL_NAME")
+	{
+		full_name = item.get("string_value");
+	}
+	if(item.get("column_id") == "PHONE_NUMBER")
+	{
+		phone = item.get("string_value");
+	}
+	if(item.get("column_id") == "EMAIL")
+	{
+		email = item.get("string_value");
+	}
+	if(item.get("column_id") == "could_you_tell_us_about_your_requirements?")
+	{
+		description = item.get("string_value");
+	}
+}
+name_parts = full_name.toList(" ");
+first_name = ifnull(name_parts.get(0),"");
+last_name = if(name_parts.size() > 1,name_parts.get(name_parts.size() - 1),"");
+return {"first_name":first_name,"last_name":last_name,"phone":phone,"email":email,"description":description};
+}

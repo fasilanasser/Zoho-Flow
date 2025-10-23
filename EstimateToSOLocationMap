@@ -1,0 +1,90 @@
+map EstimateToSalesOrderLocationMap(string estimateID, string orgID)
+{
+url = "https://www.zohoapis.com/books/v3/estimates/" + estimateID + "?organization_id=" + orgID;
+info "Fetching Estimate: " + url;
+response = invokeurl
+[
+	url :url
+	type :GET
+	connection:"connectionlinkname"
+];
+info "Estimate API Response: " + response;
+if(response.get("code") == 0)
+{
+	estimate = response.get("estimate");
+	estimateID = estimate.get("estimate_id");
+	referenceNum = estimate.get("estimate_number");
+	customerID = estimate.get("customer_id");
+	estimateLineItems = estimate.get("line_items");
+	// --- Log transaction-level location ---
+	if(estimate.containKey("location_id"))
+	{
+		info "Transaction-level Location ID: " + estimate.get("location_id");
+	}
+	else
+	{
+		info "No transaction-level location in estimate.";
+	}
+	// --- Log each line item location ---
+	for each  lineItem in estimateLineItems
+	{
+		info "Line Item: " + lineItem;
+		if(lineItem.containKey("location_id"))
+		{
+			info "Line Item Location ID: " + lineItem.get("location_id");
+		}
+		else
+		{
+			info "Line Item has no location_id";
+		}
+		// Remove line_item_id before sending to SO
+		lineItem.remove("line_item_id");
+	}
+	// --- Build Sales Order map ---
+	date1 = zoho.currentdate.toTime("dd-MMMM-yyyy").toString("yyyy-MM-dd");
+	SOMap = Map();
+	SOMap.put("customer_id",customerID);
+	SOMap.put("line_items",estimateLineItems);
+	SOMap.put("date",date1);
+	SOMap.put("reference_number",referenceNum);
+	SOMap.put("estimate_id",estimateID);
+	SOMap.put("is_inclusive_tax",estimate.get("is_inclusive_tax"));
+	// --- Carry over transaction-level location if available ---
+	if(estimate.containKey("location_id"))
+	{
+		SOMap.put("location_id",estimate.get("location_id"));
+		info "Added transaction-level location to Sales Order: " + estimate.get("location_id");
+	}
+	// --- Add custom fields from Estimate to Sales Order ---
+	estimate_custom = estimate.get("custom_field_hash");
+	custom_fields_list = List();
+	if(estimate_custom != null)
+	{
+		custom_fields_list.add({"api_name":"cf_payment_advance","value":estimate_custom.get("cf_payment_advance_unformatted")});
+		custom_fields_list.add({"api_name":"cf_payment_progressive","value":estimate_custom.get("cf_payment_progressive_unformatted")});
+		custom_fields_list.add({"api_name":"cf_payment_upon_completion","value":estimate_custom.get("cf_payment_upon_completion_unformatted")});
+		custom_fields_list.add({"api_name":"cf_payment_retention","value":estimate_custom.get("cf_payment_retention_unformatted")});
+		custom_fields_list.add({"api_name":"cf_payment_terms_validation","value":estimate_custom.get("cf_payment_terms_validation_unformatted")});
+	}
+	SOMap.put("custom_fields",custom_fields_list);
+	info "Final Sales Order Payload: " + SOMap;
+	// --- Create the Sales Order ---
+	SOResp = zoho.books.createRecord("salesorders",orgID,SOMap,"zoho_b_p");
+	info "Sales Order Response: " + SOResp;
+	//if(SOResp.get("code") == 0)
+	//{
+	// --- Properly fetch the salesorder_number ---
+	//salesOrder = SOResp.get("salesorder");
+	//if(salesOrder != null)
+	//	{
+	//	return salesOrder.get("salesorder_number");
+	//	}
+	//}
+	if(SOResp.get("code") == 0)
+	{
+		// Directly get salesorder_number if returned as string
+		return SOResp.get("salesorder_number");
+	}
+}
+return "";
+}

@@ -1,0 +1,74 @@
+map AssignProjectToSalesOrderItems(string salesorder_id, string project_id)
+{
+org_id = "enterorgid";
+// Step 1: Get Sales Order details
+response = invokeurl
+[
+	url :"https://www.zohoapis.com/books/v3/salesorders/" + salesorder_id + "?organization_id=" + org_id
+	type :GET
+	connection:"connectionlinkname"
+];
+if(response.get("code") == 0)
+{
+	// --- Add delay to avoid concurrent API issues ---
+	delayResponseCall = invokeurl
+	[
+		url :"https://postman-echo.com/delay/5"
+		type :GET
+	];
+	salesorder = response.get("salesorder");
+	line_items = salesorder.get("line_items");
+	cleaned_items = list();
+	for each  item in line_items
+	{
+		cleaned_item = Map();
+		// Required fields
+		cleaned_item.put("line_item_id",item.get("line_item_id"));
+		cleaned_item.put("item_id",item.get("item_id"));
+		cleaned_item.put("rate",item.get("rate"));
+		cleaned_item.put("quantity",item.get("quantity"));
+		cleaned_item.put("project_id",project_id);
+		// Add name to avoid 4091 error for service items
+		if(item.containsKey("name") && item.get("name") != "")
+		{
+			cleaned_item.put("name",item.get("name"));
+		}
+		else
+		{
+			cleaned_item.put("name","Service Item");
+		}
+		// Optional: Add description if present
+		if(item.containsKey("description") && item.get("description") != "")
+		{
+			cleaned_item.put("description",item.get("description"));
+		}
+		// Optional: Add discount if present
+		if(item.containsKey("discount"))
+		{
+			cleaned_item.put("discount",item.get("discount"));
+		}
+		// Optional: Add tax_id if present
+		if(item.containsKey("tax_id"))
+		{
+			cleaned_item.put("tax_id",item.get("tax_id"));
+		}
+		cleaned_items.add(cleaned_item);
+	}
+	update_body = Map();
+	update_body.put("line_items",cleaned_items);
+	// Step 2: Update Sales Order with new line items
+	update_response = invokeurl
+	[
+		url :"https://www.zohoapis.com/books/v3/salesorders/" + salesorder_id + "?organization_id=" + org_id
+		type :PUT
+		body:update_body.toString()
+		headers:{"Content-Type":"application/json"}
+		connection:"connectionlinkname"
+	];
+	return {"status":"success","message":"Project assigned successfully.","response":update_response};
+}
+else
+{
+	return {"status":"error","message":"Sales Order not found.","response":response};
+}
+}

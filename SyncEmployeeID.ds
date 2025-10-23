@@ -1,0 +1,83 @@
+map SyncUpdatedEmployeeID(string desk_ticket_id)
+{
+info "Start ValidateAndSyncEmployeeID";
+result = Map();
+// --- Step 1: Fetch Desk Ticket ---
+desk_ticket = invokeurl
+[
+	url :"https://desk.zoho.com/api/v1/tickets/" + desk_ticket_id
+	type :GET
+	connection:"connectionlinkname"
+];
+info "Desk Ticket: " + desk_ticket.toString();
+// --- Extract Desk Employee ID ---
+desk_emp_id = 0;
+if(desk_ticket.containKey("cf") && desk_ticket.get("cf").containKey("cf_employee_id"))
+{
+	desk_emp_id = ifnull(desk_ticket.get("cf").get("cf_employee_id"),"0").toLong();
+}
+info "Employee ID in Desk: " + desk_emp_id;
+// --- Step 1.5: Add Delay before Zoho People API (to allow sync indexing) ---
+delayResponseCall = invokeurl
+[
+	url :"https://postman-echo.com/delay/5"
+	type :GET
+];
+info "Delay complete — fetching latest Employee record now.";
+// --- Step 2: Fetch last record in Zoho People ---
+inputMap = Map();
+inputMap.put("slIndex","1");
+inputMap.put("limit","1");
+emp_resp = invokeurl
+[
+	url :"https://people.zoho.com/people/api/forms/employee/getRecords"
+	type :GET
+	parameters:inputMap
+	connection:"connectionlinkname"
+];
+info "Employee Response: " + emp_resp.toString();
+// --- Extract the latest Employee ID from Zoho People ---
+last_people_emp = 0;
+if(emp_resp.containKey("response") && emp_resp.get("response").containKey("result"))
+{
+	emp_list = emp_resp.get("response").get("result");
+	if(emp_list.size() > 0)
+	{
+		last_emp = emp_list.get(0);
+		emp_record = last_emp.values().get(0).get(0);
+		last_people_emp = ifnull(emp_record.get("EmployeeID"),"0").toLong();
+		info "Last Employee ID in People: " + last_people_emp;
+	}
+}
+// --- Step 3: Compare + Correct ---
+corrected_emp_id = desk_emp_id;
+if(desk_emp_id <= last_people_emp)
+{
+	// If Desk ID is lower OR equal to People ID, increment
+	corrected_emp_id = last_people_emp + 1;
+}
+else if(desk_emp_id == 0)
+{
+	// If Desk has no Employee ID, start from last + 1
+	corrected_emp_id = last_people_emp + 1;
+}
+info "Corrected Employee ID: " + corrected_emp_id;
+// --- Step 4: Update Desk Ticket ---
+update_body = Map();
+update_cf = Map();
+update_cf.put("cf_employee_id",corrected_emp_id);
+update_body.put("cf",update_cf);
+update_desk = invokeurl
+[
+	url :"https://desk.zoho.com/api/v1/tickets/" + desk_ticket_id
+	type :PATCH
+	body:update_body.toString()
+	headers:{"Content-Type":"application/json"}
+	connection:"connectionlinkname"
+];
+info "Desk Ticket Updated: " + update_desk.toString();
+// --- Step 5: Return Corrected ID for Zoho People creation ---
+result.put("CorrectedEmployeeID",corrected_emp_id.toString());
+result.put("status","success");
+return result;
+}

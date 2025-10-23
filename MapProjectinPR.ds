@@ -1,0 +1,103 @@
+map MapProjectInPR(string organization_id, string pr_id)
+{
+info "Fetching PR to update project lookup...";
+// Step 1: Fetch PR record
+get_pr = invokeurl
+[
+	url :"https://www.zohoapis.com/books/v3/cm_purchase_request/" + pr_id + "?organization_id=" + organization_id
+	type :GET
+	connection:"connectionlinkname"
+];
+module_record = get_pr.get("module_record_hash");
+if(module_record == null)
+{
+	return {"status":"error","message":"PR not found"};
+}
+// Step 2: Get related SO ID from PR
+related_so_id = module_record.get("cf_related_so");
+info "Related SO ID: " + related_so_id;
+if(related_so_id == null || related_so_id == "")
+{
+	return {"status":"error","message":"No related Sales Order in PR"};
+}
+// Step 3: Fetch Sales Order
+get_so = invokeurl
+[
+	url :"https://www.zohoapis.com/books/v3/salesorders/" + related_so_id + "?organization_id=" + organization_id
+	type :GET
+	connection:"connectionlinkname"
+];
+so_record = get_so.get("salesorder");
+if(so_record == null)
+{
+	return {"status":"error","message":"Sales Order not found"};
+}
+// Step 4: Extract project_id from SO line items
+line_items = so_record.get("line_items");
+project_id = null;
+for each  item in line_items
+{
+	if(item.containsKey("project_id") && item.get("project_id") != null)
+	{
+		project_id = item.get("project_id");
+		break;
+	}
+}
+info "Resolved Project ID from SO line items: " + project_id;
+if(project_id == null || project_id == "")
+{
+	return {"status":"error","message":"Project ID missing in SO line items"};
+}
+// Step 5: Fetch project details
+get_project = invokeurl
+[
+	url :"https://www.zohoapis.com/books/v3/projects/" + project_id + "?organization_id=" + organization_id
+	type :GET
+	connection:"connectionlinkname"
+];
+project_data = get_project.get("project");
+info "Full Project Data: ";
+info project_data.toString();
+// New line added here
+cost_budget = project_data.get("cost_budget_amount");
+balance_budget_raw = project_data.get("custom_field_hash").get("cf_balance_from_cost_budget_am_unformatted");
+info "Project Budget: " + cost_budget;
+info "Balance from Budget (raw): " + balance_budget_raw;
+// Step 6: Parse balance budget amount if not null
+balance_budget = null;
+if(balance_budget_raw != null)
+{
+	parts = balance_budget_raw.toString().replaceAll("[^0-9.]","");
+	if(parts != "")
+	{
+		balance_budget = parts.toDecimal();
+	}
+}
+info "Parsed Balance Budget (numeric): " + balance_budget;
+// Step 7: Build update body
+update_body = Map();
+update_body.put("cf_project_name",project_id);
+if(cost_budget != null)
+{
+	update_body.put("cf_cost_budget_amount",cost_budget);
+}
+if(balance_budget != null)
+{
+	update_body.put("cf_balance_from_cost_budget_am",balance_budget);
+}
+update_body.put("cf_zf_validation","Valid");
+// Step 8: Update PR
+update_pr = invokeurl
+[
+	url :"https://www.zohoapis.com/books/v3/cm_purchase_request/" + pr_id + "?organization_id=" + organization_id
+	type :PUT
+	body:update_body.toString()
+	connection:"connectionlinkname"
+];
+info "Update Response: ";
+info update_pr;
+return {"status":"success","cf_project_id":project_id,"cf_cost_budget_amount":cost_budget,"cf_balance_from_cost_budget_am":balance_budget};
+}
+
+
+

@@ -1,0 +1,72 @@
+map ZDZB_UpdateCustomerswithAccountDetails(string org_id, string desk_account_id)
+{
+info "Starting update from Zoho Desk Account to Zoho Books Customer";
+desk_account_url = "https://desk.zoho.com/api/v1/accounts/" + desk_account_id;
+desk_response = invokeurl
+[
+	url :desk_account_url
+	type :GET
+	connection:"connectionlinkname"
+];
+info "Desk Account Response: " + desk_response.toString();
+cf_map = desk_response.get("cf");
+if(cf_map == null || !cf_map.containsKey("cf_customer_id") || cf_map.get("cf_customer_id") == null || cf_map.get("cf_customer_id").toString().trim() == "")
+{
+	result = Map();
+	result.put("status","error");
+	result.put("message","cf_customer_id is missing in Desk Account.");
+	return result;
+}
+customer_id = cf_map.get("cf_customer_id").toString().trim();
+customer_update_map = Map();
+full_name = desk_response.get("accountName");
+first_name = "";
+last_name = "";
+if(full_name != null && full_name.trim() != "")
+{
+	name_parts = full_name.trim().toList(" ");
+	if(name_parts.size() > 1)
+	{
+		first_name = name_parts.get(0);
+		last_name = name_parts.get(name_parts.size() - 1);
+	}
+	else
+	{
+		first_name = full_name;
+	}
+}
+customer_update_map.put("first_name",first_name);
+customer_update_map.put("last_name",last_name);
+customer_update_map.put("company_name",full_name);
+customer_update_map.put("email",desk_response.get("email"));
+customer_update_map.put("phone",desk_response.get("phone"));
+customer_update_map.put("website",desk_response.get("website"));
+customer_update_map.put("status","active");
+customer_update_map.put("currency_code","AED");
+customer_update_map.put("billing_address_attention",full_name);
+customer_update_map.put("billing_address_address",desk_response.get("street"));
+customer_update_map.put("billing_address_street2",desk_response.get("city"));
+customer_update_map.put("billing_address_state",desk_response.get("state"));
+customer_update_map.put("billing_address_zip",desk_response.get("zipcode"));
+customer_update_map.put("billing_address_country",desk_response.get("country"));
+customer_update_map.put("shipping_address_address",desk_response.get("street"));
+customer_update_map.put("shipping_address_street2",desk_response.get("city"));
+customer_update_map.put("shipping_address_state",desk_response.get("state"));
+customer_update_map.put("shipping_address_zip",desk_response.get("zipcode"));
+customer_update_map.put("shipping_address_country",desk_response.get("country"));
+update_url = "https://www.zohoapis.com/books/v3/contacts/" + customer_id + "?organization_id=" + org_id;
+headers = Map();
+headers.put("Content-Type","application/json");
+update_response = invokeurl
+[
+	url :update_url
+	type :PUT
+	body:customer_update_map.toString()
+	headers:headers
+	connection:"connectionlinkname"
+];
+result = Map();
+result.put("status","success");
+result.put("response",update_response);
+return result;
+}

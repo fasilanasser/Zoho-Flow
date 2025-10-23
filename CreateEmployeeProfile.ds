@@ -1,0 +1,55 @@
+map CreateEmployeeProfile(string candidate_id)
+{
+info "Creating Zoho People Employee from Candidate ID: " + candidate_id;
+// --- Step 1: Fetch candidate details from Zoho Recruit ---
+candidateResp = invokeurl
+[
+	url :"https://recruit.zoho.com/recruit/v2/Candidates/" + candidate_id
+	type :GET
+	connection:"connectionlinkname"
+];
+info "Candidate API Response: " + candidateResp.toString();
+if(!candidateResp.containsKey("data") || candidateResp.get("data").isEmpty())
+{
+	return {"Status":"Failed","Reason":"No candidate found for ID " + candidate_id};
+}
+candidate = candidateResp.get("data").get(0);
+// --- Step 2: Map Recruit fields to People fields ---
+employee_map = Map();
+employee_map.put("EmployeeID",candidate.get("Candidate_ID"));
+// mandatory
+employee_map.put("FirstName",candidate.get("First_Name"));
+employee_map.put("LastName",candidate.get("Last_Name"));
+employee_map.put("EmailID",candidate.get("Email"));
+employee_map.put("Department",candidate.get("Department"));
+employee_map.put("Designation",candidate.get("Title"));
+employee_map.put("Source_of_hire",candidate.get("Source"));
+//employee_map.put("LocationName",candidate.get("Location"));
+employee_map.put("Entity",candidate.get("Entity"));
+// employee_map.put("Mobile",candidate.get("Phone"));
+employee_map.put("Date_of_birth",candidate.get("Birth_Date"));
+employee_map.put("Gender",candidate.get("Gender"));
+// employee_map.put("isNonUser",true);
+mp = Map();
+mp.put("inputData",employee_map);
+mp.put("isNonUser",true);
+info "map data >>>" + mp;
+// --- Step 3: Create employee in Zoho People ---
+response = invokeurl
+[
+	url :"https://people.zoho.com/people/api/forms/json/employee/insertRecord"
+	type :POST
+	parameters:mp
+	connection:"connectionlinkname"
+];
+info "Zoho People Response: " + response.toString();
+// --- Step 4: Return status for Flow ---
+if(response.containsKey("response") && response.get("response").get("result") != null)
+{
+	return {"Status":"Success","EmployeeID":response.get("response").get("result").get("EmployeeID")};
+}
+else
+{
+	return {"Status":"Failed","Response":response};
+}
+}

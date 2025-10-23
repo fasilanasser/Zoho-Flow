@@ -1,0 +1,42 @@
+map splitMobileNumber(string deskMobile)
+{
+// Initialize return map
+mobileMap = Map();
+if(deskMobile != null && deskMobile != "")
+{
+	countryCode = "";
+	localNumber = "";
+	combinedNumber = "";
+	if(deskMobile.startsWith("+"))
+	{
+		// Convert + to 00
+		countryCode = "00" + deskMobile.subString(1,4);
+		// +971 -> 00971
+		localNumber = deskMobile.subString(4,deskMobile.length());
+	}
+	else if(deskMobile.startsWith("00"))
+	{
+		countryCode = deskMobile.subString(0,5);
+		// 00971
+		localNumber = deskMobile.subString(5,deskMobile.length());
+	}
+	else
+	{
+		countryCode = "";
+		localNumber = deskMobile;
+	}
+	// Construct combined number in 00 format
+	combinedNumber = countryCode + localNumber;
+	// Put into map for Zoho Flow
+	mobileMap.put("Mobile_country_code",countryCode);
+	mobileMap.put("Mobile",localNumber);
+	mobileMap.put("Mobile_combined",combinedNumber);
+}
+else
+{
+	mobileMap.put("Mobile_country_code","");
+	mobileMap.put("Mobile","");
+	mobileMap.put("Mobile_combined","");
+}
+return mobileMap;
+}

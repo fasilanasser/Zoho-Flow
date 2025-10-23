@@ -1,0 +1,54 @@
+map FetchLastEmployee()
+{
+info "Start FetchLastEmployee";
+result = Map();
+// --- Step 1: Prepare query parameters ---
+inputMap = Map();
+inputMap.put("slIndex","1");
+// starting index
+inputMap.put("limit","1");
+// fetch only 1 record
+// --- Step 2: Invoke GET API using your specific connectionlinkname ---
+emp_resp = invokeurl
+[
+	url :"https://people.zoho.com/people/api/forms/employee/getRecords"
+	type :GET
+	parameters:inputMap
+	connection:"connectionlinkname"
+];
+info "Employee Response: " + emp_resp.toString();
+// --- Step 3: Extract employee data ---
+if(emp_resp.containKey("response") && emp_resp.get("response").containKey("result"))
+{
+	emp_list = emp_resp.get("response").get("result");
+	if(emp_list.size() > 0)
+	{
+		last_emp = emp_list.get(0);
+		// Extract the actual employee record from the numeric key wrapper
+		emp_record = last_emp.values().get(0).get(0);
+		// --- Log employee fields ---
+		info "EmployeeID: " + emp_record.get("EmployeeID");
+		info "FirstName: " + emp_record.get("FirstName");
+		info "LastName: " + emp_record.get("LastName");
+		info "EmailID: " + emp_record.get("EmailID");
+		info "Department: " + emp_record.get("Department");
+		info "Designation: " + emp_record.get("Designation");
+		info "Source_of_hire: " + emp_record.get("Source_of_hire");
+		info "Entity: " + emp_record.get("Entity");
+		info "Date_of_birth: " + emp_record.get("Date_of_birth");
+		info "Gender: " + emp_record.get("Gender");
+		// --- Put full employee data in result ---
+		result.put("lastEmployee",last_emp);
+		// --- Return current EmployeeID separately for Flow mapping ---
+		emp_ui_number = emp_record.get("EmployeeID");
+		// UI EmployeeID (e.g., 212)
+		result.put("EmployeeID",emp_ui_number);
+		// --- Calculate next EmployeeID dynamically (+1) ---
+		next_emp_id = emp_ui_number.toLong() + 1;
+		info "Next EmployeeID for Desk: " + next_emp_id;
+		result.put("NextEmployeeID",next_emp_id);
+	}
+}
+result.put("status","success");
+return result;
+}

@@ -1,0 +1,29 @@
+map RevokeBlueprint(string ticket_id)
+{
+desk_org_id = "yourorg_id";
+// Recruitment Dept Desk Org ID
+if(ticket_id == "")
+{
+	return {"status":"failed","message":"Missing ticket_id"};
+}
+// --- Step 1: Revoke Blueprint ---
+revoke_resp = invokeurl
+[
+	url :"https://desk.zoho.com/api/v1/tickets/" + ticket_id + "/revokeBlueprint"
+	type :POST
+	headers:{"orgId":desk_org_id,"Content-Type":"application/json"}
+	connection:"zdesk"
+];
+// --- Step 2: Update ticket status to Closed ---
+update_body = {"status":"Closed"};
+update_resp = invokeurl
+[
+	url :"https://desk.zoho.com/api/v1/tickets/" + ticket_id
+	type :PATCH
+	body:update_body.toString()
+	headers:{"orgId":desk_org_id,"Content-Type":"application/json"}
+	connection:"connectionlinkname"
+];
+// --- Step 3: Return result map ---
+return {"status":"success","ticket_id":ticket_id,"revoke_response":revoke_resp.toString(),"update_response":update_resp.toString()};
+}

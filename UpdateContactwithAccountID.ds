@@ -1,0 +1,47 @@
+map ZDZB_UpdateContactWithAccountID(string org_id, string contact_id, string account_id)
+{
+result = Map();
+headers = Map();
+headers.put("orgId",org_id);
+headers.put("Content-Type","application/json");
+// Step 1: Get all departments
+departments_url = "https://desk.zoho.com/api/v1/departments";
+departments_resp = invokeurl
+[
+	url :departments_url
+	type :GET
+	headers:headers
+	connection:"connectionlinkname"
+];
+info departments_resp;
+// Step 2: Loop through departments and update contact in each
+if(departments_resp.containsKey("data"))
+{
+	departments_list = departments_resp.get("data");
+	for each  dept in departments_list
+	{
+		dept_id = dept.get("id");
+		// Step 3: Update contact in this department
+		update_url = "https://desk.zoho.com/api/v1/contacts/" + contact_id + "?departmentId=" + dept_id;
+		payload = Map();
+		payload.put("accountId",account_id);
+		update_resp = invokeurl
+		[
+			url :update_url
+			type :PUT
+			body:payload.toString()
+			headers:headers
+			connection:"connectionlinkname"
+		];
+		info "Updated contact in department " + dept.get("name") + ": " + update_resp.toString();
+	}
+	result.put("status","success");
+}
+else
+{
+	info "Failed to fetch departments: " + departments_resp.toString();
+	result.put("status","failed");
+	result.put("reason","Could not retrieve departments.");
+}
+return result;
+}

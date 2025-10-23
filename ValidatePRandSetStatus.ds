@@ -1,0 +1,45 @@
+map ValidatePRandSetStatus(string organization_id, string pr_id)
+{
+info "Fetching cm_purchase_request record in Zoho Books...";
+// Fetch the PR record
+response = zoho.books.getRecordsByID("cm_purchase_request",organization_id,pr_id.toLong(),"connectionlinkname");
+module_record = response.get("module_record_hash");
+if(module_record == null)
+{
+	return {"status":"error","message":"Purchase Request not found."};
+}
+// Extract important fields
+pr_total = ifnull(module_record.get("cf_total"),0.0);
+booked_amount = ifnull(module_record.get("cf_booked_amount_from_cost_bud"),0.0);
+current_status = module_record.get("status");
+info "PR Total Amount: " + pr_total;
+info "Booked/Balance Amount: " + booked_amount;
+info "Current Status: " + current_status;
+if(current_status == "draft")
+{
+	update_data = Map();
+	if(pr_total < booked_amount)
+	{
+		update_data.put("cf_status_trigger","Pending Approval");
+	}
+	else
+	{
+		update_data.put("cf_status_trigger","Rejected");
+	}
+	update_response = zoho.books.updateRecord("",organization_id,pr_id.toLong(),update_data,"connectionlinkname");
+	info "Update Response:";
+	info update_response;
+	if(update_response.get("code") == 0)
+	{
+		return {"status":"success","message":"cf_status_trigger updated. Workflow will now change status."};
+	}
+	else
+	{
+		return {"status":"error","message":"Failed to update PR: " + update_response.toString()};
+	}
+}
+else
+{
+	return {"status":"skipped","message":"PR is not in Draft status. Current status: " + current_status};
+}
+}

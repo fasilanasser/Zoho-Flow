@@ -1,0 +1,40 @@
+map FetchCandidatesForJobOpening(string job_opening_id)
+{
+info "Fetching candidates associated with Job Opening: " + job_opening_id;
+get_associated = invokeurl
+[
+	url :"https://recruit.zoho.com/recruit/v2/Job_Openings/" + job_opening_id + "/associate"
+	type :GET
+	connection:"connectionlinkname"
+];
+info "API Raw Response: ";
+info get_associated.toString();
+// If no data returned
+if(!get_associated.containsKey("data") || get_associated.get("data").size() == 0)
+{
+	return {"Status":"No candidates found"};
+}
+data_array = get_associated.get("data");
+first_cand = data_array.get(0);
+// Only the first candidate for direct field mapping
+// Map all fields directly at top-level
+candidate_map = Map();
+candidate_map.put("Candidate_ID",first_cand.get("Candidate_ID"));
+candidate_map.put("Full_Name",first_cand.get("Full_Name"));
+candidate_map.put("First_Name",first_cand.get("First_Name"));
+candidate_map.put("Last_Name",first_cand.get("Last_Name"));
+candidate_map.put("Email",first_cand.get("Email"));
+candidate_map.put("Secondary_Email",first_cand.get("Secondary_Email"));
+candidate_map.put("Phone",first_cand.get("Phone"));
+candidate_map.put("Mobile",first_cand.get("Mobile"));
+candidate_map.put("City",first_cand.get("City"));
+candidate_map.put("Country",first_cand.get("Country"));
+candidate_map.put("Candidate_Status",first_cand.get("Candidate_Status"));
+candidate_map.put("Origin",first_cand.get("Origin"));
+candidate_map.put("Current_Employer",first_cand.get("Current_Employer"));
+candidate_map.put("Current_Job_Title",first_cand.get("Current_Job_Title"));
+candidate_map.put("Candidate_Owner_Name",ifnull(first_cand.get("Candidate_Owner").get("name"),null));
+candidate_map.put("Candidate_Owner_ID",ifnull(first_cand.get("Candidate_Owner").get("id"),null));
+candidate_map.put("Job_Opening_ID",job_opening_id);
+return candidate_map;
+}

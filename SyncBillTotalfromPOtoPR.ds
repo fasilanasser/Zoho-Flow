@@ -1,0 +1,98 @@
+map SyncBillTotalFromPOtoPR(string po_id, string org_id)
+{
+info "=== Starting SyncBillTotalFromPOtoPR ===";
+result = Map();
+dc = ".com";
+// Step 1: Fetch PO Details
+po_url = "https://www.zohoapis" + dc + "/books/v3/purchaseorders/" + po_id + "?organization_id=" + org_id;
+po_resp = invokeurl
+[
+	url :po_url
+	type :GET
+	connection:"connectionlinkname"
+];
+info "PO Response: " + po_resp.toString();
+if(po_resp == null || po_resp.get("code") != 0)
+{
+	result.put("error","Failed to fetch PO. Response: " + po_resp.toString());
+	return result;
+}
+purchaseorder = po_resp.get("purchaseorder");
+// Step 2: Extract PR ID from PO custom fields
+pr_id_str = "";
+custom_field_hash = purchaseorder.get("custom_field_hash");
+if(custom_field_hash.containsKey("cf_related_pr_unformatted"))
+{
+	pr_id_str = custom_field_hash.get("cf_related_pr_unformatted").toString();
+}
+else if(custom_field_hash.containsKey("cf_related_pr"))
+{
+	pr_id_str = custom_field_hash.get("cf_related_pr").toString();
+}
+if(pr_id_str == null || pr_id_str.trim() == "")
+{
+	result.put("error","Related PR ID not found in PO custom fields.");
+	return result;
+}
+pr_id = 0;
+try 
+{
+	pr_id = pr_id_str.toLong();
+}
+catch (e)
+{
+	result.put("error","Invalid PR ID format. Error: " + e.toString());
+	return result;
+}
+// Step 3: Fetch PR Details
+pr_url = "https://www.zohoapis" + dc + "/books/v3/cm_purchase_request/" + pr_id + "?organization_id=" + org_id;
+pr_resp = invokeurl
+[
+	url :pr_url
+	type :GET
+	connection:"connectionlinkname"
+];
+info "PR Fetch Response: " + pr_resp.toString();
+if(pr_resp == null || pr_resp.get("code") != 0)
+{
+	result.put("error","Failed to fetch PR. Response: " + pr_resp.toString());
+	return result;
+}
+pr_data = pr_resp.get("module_record_hash");
+// Step 4: Copy PO cf_total_bills_related_to_pr to PR
+total_bill_amount = 0.0;
+if(custom_field_hash.containsKey("cf_total_bills_related_to_pr") && custom_field_hash.get("cf_total_bills_related_to_pr") != null)
+{
+	try 
+	{
+		total_bill_amount = custom_field_hash.get("cf_total_bills_related_to_pr").toString().replaceAll(",","").toDecimal();
+	}
+	catch (e)
+	{
+		result.put("error","Error parsing PO bill total: " + e.toString());
+		return result;
+	}
+}
+else
+{
+	result.put("message","PO field cf_total_bills_related_to_pr is empty or not defined.");
+	return result;
+}
+// Step 5: Update PR
+update_body = {"cf_total_bills_related_to_pr":total_bill_amount.round(2).toString()};
+update_url = "https://www.zohoapis" + dc + "/books/v3/cm_purchase_request/" + pr_id + "?organization_id=" + org_id;
+update_resp = invokeurl
+[
+	url :update_url
+	type :PUT
+	body:update_body.toString()
+	connection:"connectionlinkname"
+];
+info "PR Update Response: " + update_resp.toString();
+// Step 6: Return result
+result.put("pr_id",pr_id);
+result.put("po_id",po_id);
+result.put("cf_total_bills_related_to_pr",total_bill_amount.round(2).toString());
+result.put("status","success");
+return result;
+}
