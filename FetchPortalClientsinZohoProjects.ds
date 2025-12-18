@@ -1,0 +1,66 @@
+map FetchPortalClientsinZohoProjects(string portal_id, string projects_connection, string customer_name)
+{
+result = Map();
+log_list = list();
+matched_client_id = "";
+all_clients = list();
+log_list.add("Fetching portal clients from portal ID: " + portal_id);
+base_url = "https://projectsapi.zoho.com/restapi/portal/" + portal_id + "/clients/";
+range = 100;
+// index pattern
+index_list = {1,101,201,301,401,501,601,701,801,901};
+for each  idx in index_list
+{
+	params = Map();
+	params.put("index",idx);
+	params.put("range",range);
+	log_list.add("Request index: " + idx);
+	response = invokeurl
+	[
+		url :base_url
+		type :GET
+		parameters:params
+		connection:"your_projects_connection"
+	];
+	if(!response.containsKey("clients"))
+	{
+		log_list.add("No clients key found in response. Stopping.");
+		break;
+	}
+	page_clients = response.get("clients");
+	log_list.add("Clients fetched at index " + idx + ": " + page_clients.size());
+	// Add clients to master list + match
+	for each  client in page_clients
+	{
+		all_clients.add(client);
+		if(matched_client_id == "" && client.containsKey("name") && client.get("name") != null)
+		{
+			if(client.get("name").toString().trim().toLowerCase() == customer_name.trim().toLowerCase())
+			{
+				matched_client_id = client.get("id").toString();
+				log_list.add("Matched client: " + client.get("name") + " | ID: " + matched_client_id);
+			}
+		}
+	}
+	// TERMINATION CONDITION 
+	if(page_clients.size() < range)
+	{
+		log_list.add("Last page reached at index " + idx);
+		break;
+	}
+}
+// Final result
+if(matched_client_id == "")
+{
+	result.put("status","no_match");
+}
+else
+{
+	result.put("status","success");
+}
+result.put("matched_client_id",matched_client_id);
+result.put("clients",all_clients);
+result.put("total_clients_fetched",all_clients.size());
+result.put("log",log_list);
+return result;
+}
