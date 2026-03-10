@@ -1,0 +1,39 @@
+map CreateTimesheetJob(string project_id, string users)
+{
+info "Start CreateTimesheetJob";
+// -----------------------------
+// 1. Build the JSON inputData EXACTLY as API expects
+// -----------------------------
+jsonMap = Map();
+jsonMap.put("Job_Name","Overtime Job");
+jsonMap.put("Project",project_id);
+jsonMap.put("Assignees",users);
+jsonMap.put("StartDate","");
+jsonMap.put("EndDate","");
+jsonMap.put("AssigneeHours","");
+jsonMap.put("AssigneeRate","");
+jsonMap.put("departmentIds","");
+inputData = jsonMap.toString();
+// -----------------------------
+// 2. Prepare input parameters
+// -----------------------------
+inputMap = Map();
+inputMap.put("inputType","json");
+inputMap.put("inputData",inputData);
+// -----------------------------
+// 3. Correct API URL
+// -----------------------------
+url = "https://people.zoho.com/people/api/forms/json/P_TimesheetJob/insertRecord";
+// -----------------------------
+// 4. POST request with parameters
+// -----------------------------
+resp = invokeurl
+[
+	url :url
+	type :POST
+	parameters:inputMap
+	connection:"connectionlinkname"
+];
+info "CreateTimesheetJob Response: " + resp.toString();
+return resp;
+}

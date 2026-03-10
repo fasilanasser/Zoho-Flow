@@ -1,0 +1,99 @@
+map BlueCollarUserAssignment(string checkProjectName_1)
+{
+info "=== Start GetBlueCollarProjectUsers & Create Project ===";
+projectUsersList = List();
+limit = 200;
+// --------------------------------------------------
+// Fetch employees in paginated batches
+// --------------------------------------------------
+for each  sIndex in {1,201,401,601,801,1001}
+{
+	inputMap = Map();
+	inputMap.put("sIndex",sIndex.toString());
+	inputMap.put("limit",limit.toString());
+	empResp = invokeurl
+	[
+		url :"https://people.zoho.com/people/api/forms/employee/getRecords"
+		type :GET
+		parameters:inputMap
+		connection:"connectionlinkname"
+	];
+	if(empResp == null || !empResp.containsKey("response") || !empResp.get("response").containsKey("result"))
+	{
+		info "No more employee records found. Stopping pagination.";
+		break;
+	}
+	empList = empResp.get("response").get("result");
+	if(empList == null || empList.size() == 0)
+	{
+		info "Employee batch empty. Stopping.";
+		break;
+	}
+	for each  empWrap in empList
+	{
+		empRecord = empWrap.values().get(0).get(0);
+		if(empRecord == null)
+		{
+			continue;
+		}
+		empStatus = ifnull(empRecord.get("Employeestatus"),"").toString().trim();
+		classificationStr = ifnull(empRecord.get("Employee_Classifications"),"").toString();
+		zohoId = ifnull(empRecord.get("Zoho_ID"),"").toString().trim();
+		if(empStatus.equalsIgnoreCase("Active") && classificationStr.contains("Blue Collar - OT Applicable") && zohoId != "")
+		{
+			projectUsersList.add(zohoId);
+		}
+	}
+}
+info "Total Eligible Blue Collar Users: " + projectUsersList.size();
+// --------------------------------------------------
+// Convert list to semicolon-separated string
+// --------------------------------------------------
+projectUsersStr = "";
+for each  zId in projectUsersList
+{
+	if(projectUsersStr == "")
+	{
+		projectUsersStr = zId;
+	}
+	else
+	{
+		projectUsersStr = projectUsersStr + ";" + zId;
+	}
+}
+info "Final ProjectUsers: " + projectUsersStr;
+// --------------------------------------------------
+// Build JSON inputData
+// --------------------------------------------------
+jsonMap = Map();
+jsonMap.put("Project_Name",checkProjectName_1);
+jsonMap.put("ProjectUsers",projectUsersStr);
+inputData = jsonMap.toString();
+createMap = Map();
+createMap.put("inputType","json");
+createMap.put("inputData",inputData);
+url = "https://people.zoho.com/people/api/forms/json/P_TimesheetJobsList/insertRecord";
+resp = invokeurl
+[
+	url :url
+	type :POST
+	parameters:createMap
+	connection:"connectionlinkname"
+];
+info "Create Project Response: " + resp.toString();
+// --------------------------------------------------
+// Extract Project ID (pkId)
+// --------------------------------------------------
+projectId = "";
+if(resp != null && resp.containsKey("response") && resp.get("response").containsKey("result") && resp.get("response").get("result").containsKey("pkId"))
+{
+	projectId = resp.get("response").get("result").get("pkId").toString();
+	info "Created Project ID: " + projectId;
+}
+else
+{
+	info "Project ID not found in response.";
+}
+info "=== End Function ===";
+return {"ProjectId":projectId,"ProjectUsers":projectUsersStr};
+}

@@ -1,0 +1,177 @@
+map ActiveEmployeeIDS(string layoutId1, string layoutId2, string layoutId3, string layoutId4, string layoutId5, string fieldId)
+{
+info "Start: UpdateDeskWithAllActiveEmployeeIDs";
+// ---------------------------
+// STEP 0: Normalize Layout IDs
+// ---------------------------
+layoutIds = list();
+if(layoutId1 != null && layoutId1 != "")
+{
+	layoutIds.add(layoutId1);
+}
+if(layoutId2 != null && layoutId2 != "")
+{
+	layoutIds.add(layoutId2);
+}
+if(layoutId3 != null && layoutId3 != "")
+{
+	layoutIds.add(layoutId3);
+}
+if(layoutId4 != null && layoutId4 != "")
+{
+	layoutIds.add(layoutId4);
+}
+if(layoutId5 != null && layoutId5 != "")
+{
+	layoutIds.add(layoutId5);
+}
+if(layoutIds.size() == 0)
+{
+	return {"status":"failed","message":"No valid layout IDs provided"};
+}
+info "Layouts to be updated: " + layoutIds.toString();
+// ---------------------------
+// STEP 1: Fetch all active employees from Zoho People
+// ---------------------------
+employeeIdList = list();
+employeeRecordList = list();
+limit = 200;
+for each  sIndex in {1,201,401,601,801,1001}
+{
+	inputMap = Map();
+	inputMap.put("sIndex",sIndex.toString());
+	inputMap.put("limit",limit.toString());
+	emp_resp = invokeurl
+	[
+		url :"https://people.zoho.com/people/api/forms/employee/getRecords"
+		type :GET
+		parameters:inputMap
+		connection:"connectionlinkname"
+	];
+	if(!emp_resp.containsKey("response") || !emp_resp.get("response").containsKey("result"))
+	{
+		break;
+	}
+	emp_list = emp_resp.get("response").get("result");
+	if(emp_list == null || emp_list.size() == 0)
+	{
+		break;
+	}
+	for each  empWrap in emp_list
+	{
+		emp_record = empWrap.values().get(0).get(0);
+		if(emp_record.containsKey("EmployeeID") && emp_record.containsKey("Employeestatus"))
+		{
+			empStatus = emp_record.get("Employeestatus").toString().trim();
+			empId = emp_record.get("EmployeeID").toString().trim();
+			if(empStatus.equalsIgnoreCase("Active"))
+			{
+				recordId = "";
+				if(emp_record.containsKey("Zoho_ID") && emp_record.get("Zoho_ID") != null)
+				{
+					recordId = emp_record.get("Zoho_ID").toString().trim();
+				}
+				if(empId != "" && !employeeIdList.contains(empId))
+				{
+					employeeIdList.add(empId);
+					recMap = Map();
+					recMap.put("EmployeeID",empId);
+					recMap.put("RecordID",recordId);
+					employeeRecordList.add(recMap);
+				}
+			}
+		}
+	}
+}
+info "Total Active Employees Fetched: " + employeeIdList.size();
+// ---------------------------
+// STEP 2–4: Update Desk Picklist for each layout
+// ---------------------------
+for each  layoutId in layoutIds
+{
+	info "Processing Layout ID: " + layoutId;
+	layoutResp = invokeurl
+	[
+		url :"https://desk.zoho.com/api/v1/layouts/" + layoutId
+		type :GET
+		connection:"connectionlinkname"
+	];
+	existingValues = list();
+	defaultValue = null;
+	for each  section in layoutResp.get("sections")
+	{
+		for each  fld in section.get("fields")
+		{
+			if(fld.get("id") == fieldId)
+			{
+				if(fld.containsKey("allowedValues"))
+				{
+					existingValues = fld.get("allowedValues");
+				}
+				if(fld.containsKey("defaultValue"))
+				{
+					defaultValue = fld.get("defaultValue");
+				}
+				break;
+			}
+		}
+	}
+	// Merge new Employee IDs
+	for each  empId in employeeIdList
+	{
+		if(!existingValues.contains(empId))
+		{
+			existingValues.add(empId);
+		}
+	}
+	actualDefault = "";
+	if(defaultValue != null)
+	{
+		actualDefault = defaultValue;
+	}
+	else if(existingValues.size() > 0)
+	{
+		actualDefault = existingValues.get(0);
+	}
+	patchPayload = Map();
+	patchPayload.put("allowedValues",existingValues);
+	patchPayload.put("defaultValue",actualDefault);
+	patchPayload.put("isNested",false);
+	patchPayload.put("sortBy","userDefined");
+	patchPayload.put("isMandatory",false);
+	patchResp = invokeurl
+	[
+		url :"https://desk.zoho.com/api/v1/layouts/" + layoutId + "/fields/" + fieldId
+		type :PATCH
+		body:patchPayload.toString()
+		connection:"connectionlinkname"
+	];
+	info "Updated layout " + layoutId + " response: " + patchResp.toString();
+}
+// ---------------------------
+// STEP 5: Update Zoho People field status
+// ---------------------------
+for each  recMap in employeeRecordList
+{
+	empId = recMap.get("EmployeeID");
+	recordId = recMap.get("RecordID");
+	if(recordId != null && recordId != "")
+	{
+		inputDataMap = Map();
+		inputDataMap.put("ZDesk_EmployeeID_Picklist","Updated");
+		inputMap = Map();
+		inputMap.put("inputType","json");
+		inputMap.put("recordId",recordId);
+		inputMap.put("inputData",inputDataMap.toString());
+		updateResp = invokeurl
+		[
+			url :"https://people.zoho.com/people/api/forms/json/employee/updateRecord"
+			type :POST
+			parameters:inputMap
+			connection:"connectionlinkname"
+		];
+		info "Updated EmployeeID " + empId + " in Zoho People: " + updateResp.toString();
+	}
+}
+return {"status":"success","totalActiveEmployeeIDs":employeeIdList.size(),"updatedLayouts":layoutIds,"fieldId":fieldId};
+}
